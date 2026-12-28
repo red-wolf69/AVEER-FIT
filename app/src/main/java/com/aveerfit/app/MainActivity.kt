@@ -133,27 +133,74 @@ fun HomeScreen() {
 
 @Composable
 fun DietScreen() {
-    Page("Nutrition planner", "Simple Indian meals to support gradual weight gain.") {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("aveer_fit_local", android.content.Context.MODE_PRIVATE) }
+    var food by remember { mutableStateOf("") }
+    var kcal by remember { mutableStateOf("") }
+    var protein by remember { mutableStateOf("") }
+    var carbs by remember { mutableStateOf("") }
+    var fat by remember { mutableStateOf("") }
+    var entries by remember {
+        mutableStateOf(prefs.getString("food_entries", "")!!.split("|").filter { it.isNotBlank() }.mapNotNull { row ->
+            val p = row.split("~", limit = 5)
+            if (p.size == 5) p else null
+        })
+    }
+    val totalKcal = entries.sumOf { it[1].toIntOrNull() ?: 0 }
+    val totalProtein = entries.sumOf { it[2].toIntOrNull() ?: 0 }
+    val totalCarbs = entries.sumOf { it[3].toIntOrNull() ?: 0 }
+    val totalFat = entries.sumOf { it[4].toIntOrNull() ?: 0 }
+    fun saveEntries() {
+        prefs.edit().putString("food_entries", entries.joinToString("|") { it.joinToString("~") }).apply()
+    }
+    Page("Nutrition planner", "Log meals and track your daily macros. Data stays on this phone.") {
         PanelCard {
-            Text("DAILY STARTER TARGET", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            Text("Protein: 75–100 g", color = White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-            Text("Calorie needs are individual. Track body weight for 2–3 weeks and adjust intake gradually.", color = Muted, fontSize = 12.sp)
+            Text("TODAY'S INTAKE", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Text("$totalKcal kcal", color = White, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Protein $totalProtein g   •   Carbs $totalCarbs g   •   Fat $totalFat g", color = Muted, fontSize = 12.sp)
+            LinearProgressIndicator(progress = { (totalProtein / 100f).coerceIn(0f, 1f) }, color = Lime, trackColor = Color(0xFF394139), modifier = Modifier.fillMaxWidth())
+            Text("Protein progress against a 100 g reference (not a medical target).", color = Muted, fontSize = 10.sp)
         }
-        val meals = listOf(
-            Triple("Breakfast", "Oats + milk + banana + peanut butter; eggs or paneer", "Protein + energy"),
-            Triple("Lunch", "Rice or chapati + dal + curd + vegetables + paneer/chicken", "Balanced meal"),
-            Triple("Pre-workout", "Banana + yogurt or milk; peanuts if tolerated", "Easy fuel"),
-            Triple("Dinner", "Chapati or rice + paneer/chicken/soy + vegetables", "Recovery meal"),
-            Triple("Before bed", "Milk or curd; fruit or nuts if hungry", "Optional snack")
-        )
-        meals.forEach { (name, food, note) ->
-            PanelCard {
-                Text(name.uppercase(), color = Lime, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(food, color = White, fontWeight = FontWeight.SemiBold)
-                Text(note, color = Muted, fontSize = 11.sp)
+        PanelCard {
+            Text("ADD FOOD", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            OutlinedTextField(food, { food = it }, label = { Text("Food / meal name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(kcal, { kcal = it }, label = { Text("kcal") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(protein, { protein = it }, label = { Text("Protein g") }, modifier = Modifier.weight(1f), singleLine = true)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(carbs, { carbs = it }, label = { Text("Carbs g") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(fat, { fat = it }, label = { Text("Fat g") }, modifier = Modifier.weight(1f), singleLine = true)
+            }
+            Button(onClick = {
+                if (food.isNotBlank() && listOf(kcal, protein, carbs, fat).all { (it.toIntOrNull() ?: -1) >= 0 }) {
+                    entries = entries + listOf(food.trim(), kcal, protein, carbs, fat)
+                    saveEntries()
+                    food = ""; kcal = ""; protein = ""; carbs = ""; fat = ""
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg), modifier = Modifier.fillMaxWidth()) { Text("Save food entry") }
+        }
+        PanelCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("FOOD DIARY", color = White, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { entries = emptyList(); saveEntries() }) { Text("Clear day", color = Lime) }
+            }
+            if (entries.isEmpty()) Text("No meals logged yet.", color = Muted, fontSize = 12.sp)
+            entries.forEachIndexed { index, item ->
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(item[0], color = White, fontWeight = FontWeight.SemiBold)
+                        Text("${item[1]} kcal • P ${item[2]} g • C ${item[3]} g • F ${item[4]} g", color = Muted, fontSize = 11.sp)
+                    }
+                    IconButton(onClick = { entries = entries.filterIndexed { i, _ -> i != index }; saveEntries() }) { Icon(Icons.Default.Delete, "Delete", tint = Muted) }
+                }
             }
         }
-        Text("Vegetarian swaps: paneer, tofu, soy chunks, dal, beans, milk and curd. Portion sizes should be personalized.", color = Muted, fontSize = 11.sp)
+        PanelCard {
+            Text("INDIAN MEAL IDEAS", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            Text("Breakfast: oats + milk + banana + peanut butter; eggs or paneer\nLunch: rice/chapati + dal + curd + vegetables + paneer/chicken\nSnack: banana + yogurt or milk\nDinner: chapati/rice + paneer/chicken/soy + vegetables", color = White, lineHeight = 22.sp, fontSize = 13.sp)
+        }
+        Text("Nutrition values vary by portion and preparation. Enter values from your food label or a reliable nutrition source. Calorie needs are individual; this diary does not prescribe a target.", color = Muted, fontSize = 11.sp)
     }
 }
 
