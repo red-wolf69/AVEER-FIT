@@ -275,20 +275,65 @@ fun ProgressScreen() {
     val prefs = remember { context.getSharedPreferences("aveer_fit_local", android.content.Context.MODE_PRIVATE) }
     var weight by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf(prefs.getString("weight_entries", "")!!.split("|").filter { it.isNotBlank() }.mapNotNull { row -> val p = row.split("~", limit = 2); if (p.isNotEmpty()) p[0] to (p.getOrNull(1) ?: "") else null }) }
-    Page("Your progress", "Log measurements and review trends over time.") {
+    var chest by remember { mutableStateOf(prefs.getString("measure_chest", "") ?: "") }
+    var waist by remember { mutableStateOf(prefs.getString("measure_waist", "") ?: "") }
+    var arm by remember { mutableStateOf(prefs.getString("measure_arm", "") ?: "") }
+    var entries by remember {
+        mutableStateOf(prefs.getString("weight_entries", "")!!.split("|").filter { it.isNotBlank() }.mapNotNull { row ->
+            val p = row.split("~", limit = 2); if (p.isNotEmpty() && p[0].toFloatOrNull() != null) p[0] to (p.getOrNull(1) ?: "") else null
+        })
+    }
+    Page("Your progress", "Track body weight and measurements over time.") {
         PanelCard {
             Text("WEIGHT CHECK-IN", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             OutlinedTextField(value = weight, onValueChange = { weight = it }, label = { Text("Weight in kg") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") }, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { if (weight.toFloatOrNull() != null) { entries = entries + (weight to notes); prefs.edit().putString("weight_entries", entries.joinToString("|") { it.first + "~" + it.second }).apply(); weight = ""; notes = "" } }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg)) { Text("Save check-in") }
+            Button(onClick = {
+                if ((weight.toFloatOrNull() ?: 0f) > 0f) {
+                    entries = entries + (weight to notes)
+                    prefs.edit().putString("weight_entries", entries.joinToString("|") { it.first + "~" + it.second }).apply()
+                    weight = ""; notes = ""
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg)) { Text("Save check-in") }
         }
         PanelCard {
-            Text("RECENT CHECK-INS", color = White, fontWeight = FontWeight.Bold)
-            if (entries.isEmpty()) Text("No entries yet. Weigh under similar conditions each time, such as in the morning.", color = Muted, fontSize = 12.sp)
+            Text("WEIGHT TREND", color = White, fontWeight = FontWeight.Bold)
+            if (entries.size < 2) {
+                Text("Add at least two weight check-ins to see your trend chart.", color = Muted, fontSize = 12.sp)
+            } else {
+                val values = entries.takeLast(12).mapNotNull { it.first.toFloatOrNull() }
+                val low = (values.minOrNull() ?: 0f) - 0.5f
+                val high = (values.maxOrNull() ?: 1f) + 0.5f
+                androidx.compose.foundation.Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+                    val left = 18f; val right = size.width - 18f; val top = 12f; val bottom = size.height - 18f
+                    drawLine(Color(0xFF465044), androidx.compose.ui.geometry.Offset(left, bottom), androidx.compose.ui.geometry.Offset(right, bottom), strokeWidth = 2f)
+                    val points = values.mapIndexed { index, v ->
+                        val x = if (values.size == 1) left else left + (right - left) * index / (values.size - 1)
+                        val y = bottom - ((v - low) / (high - low).coerceAtLeast(0.1f)) * (bottom - top)
+                        androidx.compose.ui.geometry.Offset(x, y)
+                    }
+                    points.zipWithNext().forEach { (a, b) -> drawLine(Lime, a, b, strokeWidth = 4f) }
+                    points.forEach { drawCircle(Lime, radius = 5f, center = it) }
+                }
+                Text("Latest: ${values.last()} kg • First: ${values.first()} kg", color = Muted, fontSize = 11.sp)
+            }
+        }
+        PanelCard {
+            Text("BODY MEASUREMENTS (CM)", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            OutlinedTextField(chest, { chest = it; prefs.edit().putString("measure_chest", it).apply() }, label = { Text("Chest") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(waist, { waist = it; prefs.edit().putString("measure_waist", it).apply() }, label = { Text("Waist") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            OutlinedTextField(arm, { arm = it; prefs.edit().putString("measure_arm", it).apply() }, label = { Text("Arm") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Text("Measurements are saved locally as you type.", color = Muted, fontSize = 10.sp)
+        }
+        PanelCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("RECENT CHECK-INS", color = White, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { entries = emptyList(); prefs.edit().remove("weight_entries").apply() }) { Text("Clear", color = Lime) }
+            }
+            if (entries.isEmpty()) Text("No entries yet. Weigh under similar conditions each time.", color = Muted, fontSize = 12.sp)
             entries.reversed().forEach { (w,n) -> Text("$w kg  ${if (n.isNotBlank()) "• $n" else ""}", color = White) }
         }
-        Text("Your check-ins are saved locally on this device. No cloud account or internet connection is required.", color = Muted, fontSize = 11.sp)
+        Text("Check-ins are stored on this device. The chart connects entries in the order you add them; it is not a medical assessment.", color = Muted, fontSize = 11.sp)
     }
 }
 
