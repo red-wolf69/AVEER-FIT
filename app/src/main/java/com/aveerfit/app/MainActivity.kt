@@ -206,7 +206,18 @@ fun DietScreen() {
 
 @Composable
 fun WorkoutScreen() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("aveer_fit_local", android.content.Context.MODE_PRIVATE) }
     var expanded by remember { mutableStateOf("Monday") }
+    var exercise by remember { mutableStateOf("") }
+    var sets by remember { mutableStateOf("3") }
+    var reps by remember { mutableStateOf("10") }
+    var load by remember { mutableStateOf("") }
+    var history by remember {
+        mutableStateOf(prefs.getString("workout_history", "")!!.split("|").filter { it.isNotBlank() }.mapNotNull { row ->
+            val p = row.split("~", limit = 4); if (p.size == 4) p else null
+        })
+    }
     val plan = listOf(
         "Monday" to listOf("Chest press — 3 × 8–12", "Incline dumbbell press — 3 × 8–12", "Triceps pushdown — 3 × 10–15"),
         "Tuesday" to listOf("Lat pulldown — 3 × 8–12", "Seated row — 3 × 8–12", "Biceps curl — 3 × 10–15"),
@@ -216,7 +227,24 @@ fun WorkoutScreen() {
         "Saturday" to listOf("Romanian deadlift — 3 × 8–10", "Split squat — 3 × 8 each leg", "Core — 3 sets"),
         "Sunday" to listOf("Rest and recovery")
     )
-    Page("Workout plan", "Starter 5-day split. Adjust to your experience and recovery.") {
+    Page("Workout plan", "Starter split plus a local training log.") {
+        PanelCard {
+            Text("LOG A WORKOUT", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            OutlinedTextField(exercise, { exercise = it }, label = { Text("Exercise name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(sets, { sets = it }, label = { Text("Sets") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(reps, { reps = it }, label = { Text("Reps per set") }, modifier = Modifier.weight(1f), singleLine = true)
+            }
+            OutlinedTextField(load, { load = it }, label = { Text("Weight used (kg; optional)") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+            Button(onClick = {
+                if (exercise.isNotBlank() && (sets.toIntOrNull() ?: 0) > 0 && (reps.toIntOrNull() ?: 0) > 0 && (load.isBlank() || (load.toFloatOrNull() ?: -1f) >= 0f)) {
+                    val entry = listOf(exercise.trim(), sets, reps, load.ifBlank { "—" })
+                    history = history + listOf(entry)
+                    prefs.edit().putString("workout_history", history.joinToString("|") { it.joinToString("~") }).apply()
+                    exercise = ""; sets = "3"; reps = "10"; load = ""
+                }
+            }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg), modifier = Modifier.fillMaxWidth()) { Text("Save workout entry") }
+        }
         plan.forEach { (day, exercises) ->
             PanelCard {
                 Row(Modifier.fillMaxWidth().clickable { expanded = if (expanded == day) "" else day }, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -226,7 +254,18 @@ fun WorkoutScreen() {
                 if (expanded == day) exercises.forEach { Text("• $it", color = Muted, fontSize = 13.sp) }
             }
         }
-        Text("Warm up first. Use controlled technique and stop if you feel sharp pain. Ask a qualified trainer to check form on unfamiliar lifts.", color = Muted, fontSize = 11.sp)
+        PanelCard {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("TRAINING HISTORY", color = White, fontWeight = FontWeight.Bold)
+                TextButton(onClick = { history = emptyList(); prefs.edit().remove("workout_history").apply() }) { Text("Clear", color = Lime) }
+            }
+            if (history.isEmpty()) Text("Your saved sets will appear here.", color = Muted, fontSize = 12.sp)
+            history.reversed().forEach { item ->
+                Text(item[0], color = White, fontWeight = FontWeight.SemiBold)
+                Text("${item[1]} sets × ${item[2]} reps • Load: ${item[3]} kg", color = Muted, fontSize = 11.sp)
+            }
+        }
+        Text("Warm up first. Use controlled technique and stop if you feel sharp pain. This log stores exercise details locally; it does not verify form.", color = Muted, fontSize = 11.sp)
     }
 }
 
