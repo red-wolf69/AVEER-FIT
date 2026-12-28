@@ -3,6 +3,7 @@ package com.aveerfit.app
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -96,14 +97,16 @@ fun RowScope.Metric(label: String, value: String, note: String) {
 
 @Composable
 fun HomeScreen() {
-    var water by remember { mutableIntStateOf(3) }
-    var done by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("aveer_fit_local", android.content.Context.MODE_PRIVATE) }
+    var water by remember { mutableIntStateOf(prefs.getInt("water_glasses", 0)) }
+    var done by remember { mutableStateOf(prefs.getBoolean("workout_done_today", false)) }
     Page("Good to see you.", "Your muscle-gain journey starts with consistency.") {
         PanelCard {
             Text("TODAY'S FOCUS", color = Lime, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text("Build strength. Fuel recovery.", color = White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             Text("Train with good form, eat enough and recover well.", color = Muted, fontSize = 13.sp)
-            Button(onClick = { done = !done }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg), modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { done = !done; prefs.edit().putBoolean("workout_done_today", done).apply() }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg), modifier = Modifier.fillMaxWidth()) {
                 Text(if (done) "Workout marked complete ✓" else "Mark workout complete")
             }
         }
@@ -116,8 +119,8 @@ fun HomeScreen() {
             Text("$water glasses logged", color = Lime, fontSize = 23.sp, fontWeight = FontWeight.Bold)
             LinearProgressIndicator(progress = { (water / 8f).coerceIn(0f,1f) }, color = Lime, trackColor = Color(0xFF394139), modifier = Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { if (water > 0) water-- }) { Text("−") }
-                Button(onClick = { water++ }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg)) { Text("Add water +") }
+                OutlinedButton(onClick = { if (water > 0) { water--; prefs.edit().putInt("water_glasses", water).apply() } }) { Text("−") }
+                Button(onClick = { water++; prefs.edit().putInt("water_glasses", water).apply() }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg)) { Text("Add water +") }
             }
         }
         PanelCard {
@@ -182,44 +185,48 @@ fun WorkoutScreen() {
 
 @Composable
 fun ProgressScreen() {
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("aveer_fit_local", android.content.Context.MODE_PRIVATE) }
     var weight by remember { mutableStateOf("") }
     var notes by remember { mutableStateOf("") }
-    var entries by remember { mutableStateOf(listOf<Pair<String,String>>()) }
+    var entries by remember { mutableStateOf(prefs.getString("weight_entries", "")!!.split("|").filter { it.isNotBlank() }.mapNotNull { row -> val p = row.split("~", limit = 2); if (p.isNotEmpty()) p[0] to (p.getOrNull(1) ?: "") else null }) }
     Page("Your progress", "Log measurements and review trends over time.") {
         PanelCard {
             Text("WEIGHT CHECK-IN", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             OutlinedTextField(value = weight, onValueChange = { weight = it }, label = { Text("Weight in kg") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
             OutlinedTextField(value = notes, onValueChange = { notes = it }, label = { Text("Notes (optional)") }, modifier = Modifier.fillMaxWidth())
-            Button(onClick = { if (weight.toFloatOrNull() != null) { entries = entries + (weight to notes); weight = ""; notes = "" } }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg)) { Text("Save check-in") }
+            Button(onClick = { if (weight.toFloatOrNull() != null) { entries = entries + (weight to notes); prefs.edit().putString("weight_entries", entries.joinToString("|") { it.first + "~" + it.second }).apply(); weight = ""; notes = "" } }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg)) { Text("Save check-in") }
         }
         PanelCard {
             Text("RECENT CHECK-INS", color = White, fontWeight = FontWeight.Bold)
             if (entries.isEmpty()) Text("No entries yet. Weigh under similar conditions each time, such as in the morning.", color = Muted, fontSize = 12.sp)
             entries.reversed().forEach { (w,n) -> Text("$w kg  ${if (n.isNotBlank()) "• $n" else ""}", color = White) }
         }
-        Text("This starter build keeps entries in app memory only; they reset when the app is closed. Persistent storage is a next development step.", color = Muted, fontSize = 11.sp)
+        Text("Your check-ins are saved locally on this device. No cloud account or internet connection is required.", color = Muted, fontSize = 11.sp)
     }
 }
 
 @Composable
 fun ProfileScreen() {
-    var age by remember { mutableStateOf("20") }
-    var height by remember { mutableStateOf("") }
-    var weight by remember { mutableStateOf("") }
-    var diet by remember { mutableStateOf("Both") }
-    var goal by remember { mutableStateOf("Muscle gain") }
+    val context = LocalContext.current
+    val prefs = remember { context.getSharedPreferences("aveer_fit_local", android.content.Context.MODE_PRIVATE) }
+    var age by remember { mutableStateOf(prefs.getString("profile_age", "20") ?: "20") }
+    var height by remember { mutableStateOf(prefs.getString("profile_height", "") ?: "") }
+    var weight by remember { mutableStateOf(prefs.getString("profile_weight", "") ?: "") }
+    var diet by remember { mutableStateOf(prefs.getString("profile_diet", "Both") ?: "Both") }
+    var goal by remember { mutableStateOf(prefs.getString("profile_goal", "Muscle gain") ?: "Muscle gain") }
     Page("Your profile", "Complete these details to personalize targets.") {
         PanelCard {
             Text("BODY DETAILS", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            OutlinedTextField(age, { age = it }, label = { Text("Age") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(height, { height = it }, label = { Text("Height (cm)") }, modifier = Modifier.fillMaxWidth())
-            OutlinedTextField(weight, { weight = it }, label = { Text("Current weight (kg)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(age, { age = it; prefs.edit().putString("profile_age", it).apply() }, label = { Text("Age") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(height, { height = it; prefs.edit().putString("profile_height", it).apply() }, label = { Text("Height (cm)") }, modifier = Modifier.fillMaxWidth())
+            OutlinedTextField(weight, { weight = it; prefs.edit().putString("profile_weight", it).apply() }, label = { Text("Current weight (kg)") }, modifier = Modifier.fillMaxWidth())
         }
         PanelCard {
             Text("GOAL", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             listOf("Muscle gain", "Strength and fitness", "General fitness").forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = goal == item, onClick = { goal = item }, colors = RadioButtonDefaults.colors(selectedColor = Lime))
+                    RadioButton(selected = goal == item, onClick = { goal = item; prefs.edit().putString("profile_goal", item).apply() }, colors = RadioButtonDefaults.colors(selectedColor = Lime))
                     Text(item, color = White)
                 }
             }
@@ -228,11 +235,11 @@ fun ProfileScreen() {
             Text("DIET PREFERENCE", color = Lime, fontWeight = FontWeight.Bold, fontSize = 11.sp)
             listOf("Vegetarian", "Non-vegetarian", "Both").forEach { item ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RadioButton(selected = diet == item, onClick = { diet = item }, colors = RadioButtonDefaults.colors(selectedColor = Lime))
+                    RadioButton(selected = diet == item, onClick = { diet = item; prefs.edit().putString("profile_diet", item).apply() }, colors = RadioButtonDefaults.colors(selectedColor = Lime))
                     Text(item, color = White)
                 }
             }
         }
-        Text("Profile values are currently session-only. Medical conditions, medications, allergies and age under 18 require additional safety review before personalized nutrition or supplement recommendations.", color = Muted, fontSize = 11.sp)
+        Text("Profile details are saved locally on this device. AVEER FIT works offline and does not upload your fitness data. Medical conditions, medications and allergies require additional safety review before personalized nutrition or supplement recommendations.", color = Muted, fontSize = 11.sp)
     }
 }
