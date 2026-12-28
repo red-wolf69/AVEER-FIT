@@ -205,7 +205,7 @@ fun DietScreen() {
             }
             Button(onClick = {
                 if (food.isNotBlank() && listOf(kcal, protein, carbs, fat).all { (it.toIntOrNull() ?: -1) >= 0 }) {
-                    entries = entries + listOf(food.trim(), kcal, protein, carbs, fat)
+                    entries = entries + listOf(listOf(food.trim(), kcal, protein, carbs, fat))
                     saveEntries()
                     food = ""; kcal = ""; protein = ""; carbs = ""; fat = ""
                 }
