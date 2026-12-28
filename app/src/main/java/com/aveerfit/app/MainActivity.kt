@@ -172,7 +172,7 @@ fun DietScreen() {
     var carbs by remember { mutableStateOf("") }
     var fat by remember { mutableStateOf("") }
     var entries by remember {
-        mutableStateOf(prefs.getString("food_entries", "")!!.split("|").filter { it.isNotBlank() }.mapNotNull { row ->
+        mutableStateOf<List<List<String>>>(prefs.getString("food_entries", "")!!.split("|").filter { it.isNotBlank() }.mapNotNull { row ->
             val p = row.split("~", limit = 5)
             if (p.size == 5) p else null
         })
