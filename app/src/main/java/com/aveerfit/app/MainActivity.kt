@@ -86,7 +86,7 @@ fun PanelCard(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-fun Metric(label: String, value: String, note: String) {
+fun RowScope.Metric(label: String, value: String, note: String) {
     Column(Modifier.weight(1f).background(Panel, RoundedCornerShape(16.dp)).padding(13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(label, color = Muted, fontSize = 11.sp)
         Text(value, color = White, fontSize = 21.sp, fontWeight = FontWeight.Bold)
