@@ -123,6 +123,37 @@ fun HomeScreen() {
                 Button(onClick = { water++; prefs.edit().putInt("water_glasses", water).apply() }, colors = ButtonDefaults.buttonColors(containerColor = Lime, contentColor = Bg)) { Text("Add water +") }
             }
         }
+        var proteinLogged by remember { mutableStateOf(prefs.getBoolean("protein_logged", false)) }
+        var creatineLogged by remember { mutableStateOf(prefs.getBoolean("creatine_logged", false)) }
+        var vitaminsLogged by remember { mutableStateOf(prefs.getBoolean("vitamins_logged", false)) }
+        PanelCard {
+            Text("SUPPLEMENT & HABIT CHECKLIST", color = White, fontWeight = FontWeight.Bold)
+            Text("Tick only what you actually took today.", color = Muted, fontSize = 11.sp)
+            listOf(
+                Triple("Protein supplement", proteinLogged, "protein"),
+                Triple("Creatine", creatineLogged, "creatine"),
+                Triple("Other supplement", vitaminsLogged, "vitamins")
+            ).forEach { (label, checked, key) ->
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { value ->
+                            when (key) {
+                                "protein" -> { proteinLogged = value; prefs.edit().putBoolean("protein_logged", value).apply() }
+                                "creatine" -> { creatineLogged = value; prefs.edit().putBoolean("creatine_logged", value).apply() }
+                                else -> { vitaminsLogged = value; prefs.edit().putBoolean("vitamins_logged", value).apply() }
+                            }
+                        },
+                        colors = CheckboxDefaults.colors(checkedColor = Lime, checkmarkColor = Bg)
+                    )
+                    Text(label, color = White, fontSize = 13.sp)
+                }
+            }
+            TextButton(onClick = {
+                proteinLogged = false; creatineLogged = false; vitaminsLogged = false
+                prefs.edit().putBoolean("protein_logged", false).putBoolean("creatine_logged", false).putBoolean("vitamins_logged", false).apply()
+            }) { Text("Reset checklist", color = Lime) }
+        }
         PanelCard {
             Text("QUICK START", color = White, fontWeight = FontWeight.Bold)
             Text("• Eat protein with each main meal\n• Follow your planned workout\n• Take creatine consistently if suitable for you\n• Aim for 7–9 hours of sleep", color = Muted, lineHeight = 22.sp)
